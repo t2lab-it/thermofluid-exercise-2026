@@ -102,9 +102,8 @@ F00の環境診断とF01のbranch作成は各課題で，F02以降は共通手�
 ```fish
 set PUBLIC_ROOT (pwd)
 set STUDENT_ROOT (mktemp -d)
-git clone --no-checkout https://github.com/t2lab-it/thermofluid-exercise-student-2026.git "$STUDENT_ROOT"
+git clone --no-checkout --depth 1 --branch main https://github.com/t2lab-it/thermofluid-exercise-student-2026.git "$STUDENT_ROOT"
 set STUDENT_SHA (git -C "$STUDENT_ROOT" rev-parse refs/remotes/origin/main)
-git -C "$STUDENT_ROOT" checkout --detach "$STUDENT_SHA"
 julia --project=. scripts/verify_student_source_links.jl "$STUDENT_ROOT" "$PUBLIC_ROOT" --student-revision "$STUDENT_SHA"
 ```
 
