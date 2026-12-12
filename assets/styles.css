@@ -53,6 +53,10 @@ code {
 
 .math.display {
   display: block;
+}
+
+.math.display,
+math[display="block"] {
   overflow-x: auto;
   overflow-y: hidden;
 }

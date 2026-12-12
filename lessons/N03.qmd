@@ -25,36 +25,36 @@ $u$ は基準温度からの温度差を規格化した無次元温度，$x$ と
 一定物性，内部発熱なし，一定断面積の一次元熱伝導を考えます．
 温度 $T$ と熱流束 $q$ は，エネルギー保存とFourierの法則
 $$
-\rho c_p\frac{\partial T}{\partial t_{\rm phys}}
-=-\frac{\partial q}{\partial x_{\rm phys}},\qquad
-q=-k\frac{\partial T}{\partial x_{\rm phys}}
+\rho c_p\frac{\partial T}{\partial t_{\mathrm{phys}}}
+=-\frac{\partial q}{\partial x_{\mathrm{phys}}},\qquad
+q=-k\frac{\partial T}{\partial x_{\mathrm{phys}}}
 $$
 に従います．
 ここで $\rho$ は密度，$c_p$ は比熱，$k$ は熱伝導率です．
 熱流束 $q$ を消去すると，有次元の熱拡散方程式
 $$
-\frac{\partial T}{\partial t_{\rm phys}}
-=\alpha_{\rm phys}\frac{\partial^2 T}{\partial x_{\rm phys}^2},\qquad
-\alpha_{\rm phys}=\frac{k}{\rho c_p}
+\frac{\partial T}{\partial t_{\mathrm{phys}}}
+=\alpha_{\mathrm{phys}}\frac{\partial^2 T}{\partial x_{\mathrm{phys}}^2},\qquad
+\alpha_{\mathrm{phys}}=\frac{k}{\rho c_p}
 $$
 が得られます．
 
-熱伝導率 $k$ は温度勾配と熱流束の関係を，熱拡散率 $\alpha_{\rm phys}$ は温度分布が変化する速さを表します．
-基準温度 $T_{\rm ref}$，温度差 $\Delta T>0$，長さ $\ell_{\rm ref}>0$，時間 $t_{\rm ref}>0$ を使い，
+熱伝導率 $k$ は温度勾配と熱流束の関係を，熱拡散率 $\alpha_{\mathrm{phys}}$ は温度分布が変化する速さを表します．
+基準温度 $T_{\mathrm{ref}}$，温度差 $\Delta T>0$，長さ $\ell_{\mathrm{ref}}>0$，時間 $t_{\mathrm{ref}}>0$ を使い，
 $$
-u=\frac{T-T_{\rm ref}}{\Delta T},\qquad
-x=\frac{x_{\rm phys}}{\ell_{\rm ref}},\qquad
-t=\frac{t_{\rm phys}}{t_{\rm ref}}
+u=\frac{T-T_{\mathrm{ref}}}{\Delta T},\qquad
+x=\frac{x_{\mathrm{phys}}}{\ell_{\mathrm{ref}}},\qquad
+t=\frac{t_{\mathrm{phys}}}{t_{\mathrm{ref}}}
 $$
 と定義します．
 これらを有次元の方程式へ代入すると，
 $$
-\frac{\Delta T}{t_{\rm ref}}\frac{\partial u}{\partial t}
-=\alpha_{\rm phys}\frac{\Delta T}{\ell_{\rm ref}^2}
+\frac{\Delta T}{t_{\mathrm{ref}}}\frac{\partial u}{\partial t}
+=\alpha_{\mathrm{phys}}\frac{\Delta T}{\ell_{\mathrm{ref}}^2}
 \frac{\partial^2 u}{\partial x^2}
 $$
 となります．
-両辺を $\Delta T/t_{\rm ref}$ で割り，$D=\alpha_{\rm phys}t_{\rm ref}/\ell_{\rm ref}^2$ とおけば，冒頭の無次元方程式が得られます．
+両辺を $\Delta T/t_{\mathrm{ref}}$ で割り，$D=\alpha_{\mathrm{phys}}t_{\mathrm{ref}}/\ell_{\mathrm{ref}}^2$ とおけば，冒頭の無次元方程式が得られます．
 
 :::
 
@@ -62,7 +62,7 @@ $$
 
 $D>0$の一定拡散係数と領域$[0,L]$を考え，初期温度$u_0(x)$を与えます．
 両端の温度を0に固定する場合と，両端を断熱として$\frac{\partial u}{\partial x}=0$を課す場合を比較します．
-固定温度0は基準温度$T_{\rm ref}$に対応します．
+固定温度0は基準温度$T_{\mathrm{ref}}$に対応します．
 格子は端点を含む$N$点，$\Delta x=L/(N-1)$とし，断熱端の温度も時間発展させます．
 同じ格子・初期値・刻みを使うと，境界の違いによる放熱と保存を比較できます．
 指定係数・矩形・格子・最終時刻は[N03課題](../assignments/N03.qmd#problem-setup)にあります．
@@ -95,7 +95,7 @@ H_h=\Delta x\left(\frac{u_1}{2}+\sum_{i=2}^{N-1}u_i+\frac{u_N}{2}\right)
 $$
 と定義します．
 
-断面積 $A$ の物体の基準温度からの過剰熱量は $Q=\rho c_p A\Delta T\ell_{\rm ref}H_h$ です．
+断面積 $A$ の物体の基準温度からの過剰熱量は $Q=\rho c_p A\Delta T\ell_{\mathrm{ref}}H_h$ です．
 図と数値要約の熱量は $H_h$ を表します．
 断熱の1ステップでは，
 $$
@@ -118,9 +118,9 @@ $0<r<1/2$で十分長く計算すると，断熱では初期離散平均$H_h(0)/
 この範囲では内部点・断熱端とも旧値の非負の重み付き平均になり，非負な初期温度の非負性と有界性を確認できます．
 時間刻みは
 $$
-\Delta t_{\rm nominal}=\frac{\mathrm{fo}\,\Delta x^2}{D},\qquad
-M=\left\lceil\frac{t_{\rm final}}{\Delta t_{\rm nominal}}\right\rceil,\qquad
-\Delta t=\frac{t_{\rm final}}{M}.
+\Delta t_{\mathrm{nominal}}=\frac{\mathrm{fo}\,\Delta x^2}{D},\qquad
+M=\left\lceil\frac{t_{\mathrm{final}}}{\Delta t_{\mathrm{nominal}}}\right\rceil,\qquad
+\Delta t=\frac{t_{\mathrm{final}}}{M}.
 $$
 
 指定Fourier数と，最終時刻へ合わせた時間刻みから求める実効Fourier数を区別します．
@@ -142,7 +142,7 @@ $$
 です．
 
 初期値を各式の$t=0$から与え，格子幅を半分ずつにして同じ最終時刻の最大絶対誤差を比較します．
-観測次数は$\log_2(E_{\rm coarse}/E_{\rm fine})$です．
+観測次数は$\log_2(E_{\mathrm{coarse}}/E_{\mathrm{fine}})$です．
 $\Delta t\propto\Delta x^2$なので，空間2次・時間1次の合成誤差がこの比較では概ね2次になります．
 指定モードの振幅・格子・基準誤差は[N03課題](../assignments/N03.qmd#problem-setup)で確認できます．
 

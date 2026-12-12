@@ -16,8 +16,8 @@ $$
 $$
 です．
 線形では$f(u)=cu$，一定速度$c\ge0$とします．
-一定流速で温度が運ばれる $\frac{\partial T}{\partial t}+c_{\rm phys}\frac{\partial T}{\partial x}=\alpha_{\rm phys}\frac{\partial^2 T}{\partial x^2}$ に対応します．
-$x=x_{\rm phys}/\ell$，$t=t_{\rm phys}/\tau$，$u=(T-T_{\rm ref})/\Delta T$ とすれば，$c=c_{\rm phys}\tau/\ell$，$D=\alpha_{\rm phys}\tau/\ell^2$ です．
+一定流速で温度が運ばれる $\frac{\partial T}{\partial t}+c_{\mathrm{phys}}\frac{\partial T}{\partial x}=\alpha_{\mathrm{phys}}\frac{\partial^2 T}{\partial x^2}$ に対応します．
+$x=x_{\mathrm{phys}}/\ell$，$t=t_{\mathrm{phys}}/\tau$，$u=(T-T_{\mathrm{ref}})/\Delta T$ とすれば，$c=c_{\mathrm{phys}}\tau/\ell$，$D=\alpha_{\mathrm{phys}}\tau/\ell^2$ です．
 
 非線形では $f(u)=u^2/2$ とし，粘性Burgers方程式 $\frac{\partial u}{\partial t}+u\frac{\partial u}{\partial x}=D \frac{\partial^2 u}{\partial x^2}$ を扱います．
 $u$ は無次元速度，$D$ は無次元粘性係数です．
@@ -64,9 +64,9 @@ $$
 例えば $a=2$，$\Delta x=0.5$，$D=0.1$ で，個別上限の最小値は0.25ですが，そのとき $C+2r=1.2$ です．
 合成条件から次の刻み
 $$
-\Delta t_{\rm nominal}=\frac{\mathrm{safety}}{a/\Delta x+2D/\Delta x^2},\quad
-M=\max\left(1,\left\lceil\frac{t_{\rm final}}{\Delta t_{\rm nominal}}\right\rceil\right),\quad
-\Delta t=\frac{t_{\rm final}}{M}
+\Delta t_{\mathrm{nominal}}=\frac{\mathrm{safety}}{a/\Delta x+2D/\Delta x^2},\quad
+M=\max\left(1,\left\lceil\frac{t_{\mathrm{final}}}{\Delta t_{\mathrm{nominal}}}\right\rceil\right),\quad
+\Delta t=\frac{t_{\mathrm{final}}}{M}
 $$
 を使います．
 
@@ -96,7 +96,7 @@ $$
 初期値を対応する式の$t=0$とし，格子幅を半分ずつにして同じ最終時刻$t_f$で比較します．
 誤差と観測次数は
 $$
-E=\max_i|u_i-u_{\rm exact}(x_i,t_f)|,\qquad p=\log_2(E_{\rm coarse}/E_{\rm fine})
+E=\max_i|u_i-u_{\mathrm{exact}}(x_i,t_f)|,\qquad p=\log_2(E_{\mathrm{coarse}}/E_{\mathrm{fine}})
 $$
 です．
 移流の空間1次誤差が支配する場合は約1次収束へ近づきます．
