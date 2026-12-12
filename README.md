@@ -89,7 +89,8 @@ julia --project=. scripts/verify_contracts.jl \
   /absolute/path/to/thermofluid-exercise-student-2026
 ```
 
-契約検証には公開教材リポジトリと学生リポジトリのルートディレクトリを明示的に渡します．
+契約検証では，公開教材と学生配布版の作業ツリーを指定し，14課題のページ・公開URL・実行ファイルと11提出単位の開始コマンドを照合します．
+F00の環境診断とF01のbranch作成は各課題で，F02以降は共通手順の`start TASK_ID`で案内します．
 
 ## 学生ソースへのリンク監査
 
