@@ -65,7 +65,16 @@ end
         run(pipeline(`git -C $student init --quiet`, stdout=devnull))
         # A fixed Git snapshot is valid to parse but must never be executed.
         # The checkout deliberately disagrees, so reading it instead also fails.
-        source = "one(x)=x\nerror(\"student source must not be executed\")\n"
+        source = """
+        one(x)=x
+        error("student source must not be executed")
+        module A
+        step(x)=x
+        end
+        module B
+        step(x)=x
+        end
+        """
         student_path = joinpath(student, "src", "one.jl")
         write(student_path, "error(\"working copy must not be read\")\n")
         blob = strip(read(pipeline(`git -C $student hash-object -w --stdin`, stdin=IOBuffer(source)), String))
@@ -90,6 +99,16 @@ end
         @test isempty(report.errors)
         @test length(report.links) == 4 # Signature-labelled function, file, directory, repository.
         @test report.revision == sha
+        # Reusing definitions across pages must not carry over the previous module.
+        blob_url = "$base/blob/main/src/one.jl"
+        write(page, "[`A`]($blob_url#L3-L5) [`step`]($blob_url#L4)")
+        other = joinpath(public, "pages", "two.qmd")
+        write(other, "[`step`]($blob_url#L4)")
+        report = StudentSourceLinks.audit(student, public, sha)
+        @test [link.page for link in report.links] == ["pages/one.qmd", "pages/one.qmd", "pages/two.qmd"]
+        @test startswith(only(report.errors), "pages/two.qmd:1:") && occursin("ambiguous", only(report.errors))
+        write(other, "")
+        write(page, valid)
         @test !isempty(StudentSourceLinks.audit(student, public, repeat("f", 40)).errors)
         @test !isempty(StudentSourceLinks.audit(student, public, "--help").errors)
         write(page, missing)

@@ -34,9 +34,7 @@ end
 
 @testset "all regular lessons are independent" begin
     root = normpath(joinpath(@__DIR__, ".."))
-    ids = ["F0$i" for i in 0:4]
-    append!(ids, ["N0$i" for i in 1:9])
-    for id in ids
+    for id in COURSE_IDS
         source = read(joinpath(root, "lessons", "$id.qmd"), String)
         @testset "$id" begin
             @test isempty(lesson_dependencies(source))

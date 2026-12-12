@@ -1,5 +1,4 @@
 using Test
-using TOML
 
 const ASSIGNMENT_INTERFACE_ROOT = normpath(joinpath(@__DIR__, ".."))
 isdefined(@__MODULE__, :parse_qmd_document) ||
@@ -34,13 +33,10 @@ const ASSIGNMENT_IDENTIFIERS = Dict(
 
 
 @testset "assignment pages preserve student-facing identifiers" begin
-    contracts = TOML.parsefile(
-        joinpath(ASSIGNMENT_INTERFACE_ROOT, "assignments", "contracts.toml"),
-    )["assignments"]
-
-    for (id, contract) in contracts
+    @test keys(ASSIGNMENT_IDENTIFIERS) == keys(COURSE_ASSIGNMENTS)
+    for (id, contract) in COURSE_ASSIGNMENTS
         source = read(joinpath(ASSIGNMENT_INTERFACE_ROOT, contract["site_path"]), String)
-        required = get(ASSIGNMENT_IDENTIFIERS, id, String[])
+        required = ASSIGNMENT_IDENTIFIERS[id]
         @test isempty(missing_required_identifiers(source, required))
         apis = filter(name -> !occursin('/', name) && name != uppercase(name), required)
         @test isempty(missing_required_definition_links(source, apis))

@@ -16,7 +16,7 @@ const ALIASES = Dict(
 function source_links(source)
     links = NamedTuple[]
     for m in eachmatch(URL, source)
-        before = source[firstindex(source):prevind(source, m.offset)]
+        before = SubString(source, firstindex(source), prevind(source, m.offset))
         label = ""
         if endswith(before, "](")
             opening = findlast('[', before)
@@ -31,7 +31,7 @@ function source_links(source)
         finish = selection === nothing ? nothing : selection[2] === nothing ? line : tryparse(Int, selection[2])
         push!(links, (; label, url=String(m.match), kind=String(kind), ref=String(ref), path=String(path),
                        fragment, line, finish, page_line=count(==('\n'), before) + 1,
-                       paragraph=length(collect(eachmatch(r"\n[ \t]*\n", before)))))
+                       paragraph=count(r"\n[ \t]*\n", before)))
     end
     links
 end
@@ -131,17 +131,24 @@ function selection_matches(link, definition; strict_ranges=true)
     finish == definition.finish
 end
 
+is_definition_link(link) = link.fragment !== nothing &&
+    startswith(link.label, "`") && endswith(link.label, "`")
+
 """Read-only source audit; readers map URL main to one fixed Git snapshot.
 
 The general auditor requires entire function definitions. The legacy N08/N09
 API also accepts a single definition-start line, while validating complete ranges.
 """
-function check_links(source, page, read_source; read_kind=(ref, path) -> "blob",
-                     io=devnull, revision="fixture", strict_ranges=true, line_only=false)
+check_links(source, page, read_source; kwargs...) =
+    check_page(source_links(source), page, read_source; kwargs...)
+
+function check_page(links, page, read_source; read_kind=(ref, path) -> "blob",
+                    io=devnull, revision="fixture", strict_ranges=true, line_only=false,
+                    cache=Dict{String,NamedTuple}())
     errors = String[]
-    cache = Dict{String,Any}()
+    # Definitions belong to the snapshot. Module hints belong to one paragraph on one page.
     contexts = Dict{Tuple{Int,String},String}()
-    for link in source_links(source)
+    for link in links
         line_only && link.fragment === nothing && continue
         try
             link.kind != "unsupported" || error("unsupported student URL")
@@ -163,9 +170,9 @@ function check_links(source, page, read_source; read_kind=(ref, path) -> "blob",
                 if link.path in INCLUDED_MODULES
                     defs = [merge(d, (; symbol="ThermofluidExercise." * d.symbol)) for d in defs]
                 end
-                (; lines=split(text, '\n'), defs)
+                (; line_count=count(==('\n'), text) + 1, defs)
             end
-            1 <= link.line <= link.finish <= length(data.lines) || error("line range out of bounds")
+            1 <= link.line <= link.finish <= data.line_count || error("line range out of bounds")
             key = (link.paragraph, link.path)
             definition = resolve_definition(link, page, data.defs, get(contexts, key, nothing))
             selection_matches(link, definition; strict_ranges) ||
@@ -176,6 +183,7 @@ function check_links(source, page, read_source; read_kind=(ref, path) -> "blob",
             push!(errors, "$page:$(link.page_line): $(link.url): $(sprint(showerror, err))")
         end
     end
+    line_only && !any(is_definition_link, links) && push!(errors, "$page: no student definition links")
     errors
 end
 
@@ -220,7 +228,7 @@ function public_pages(root)
     sort!(pages)
 end
 
-function audit(student, public, revision; io=devnull)
+function audit(student, public, revision; io=devnull, pages=nothing, strict_ranges=true, line_only=false)
     errors = String[]
     links = NamedTuple[]
     resolved = ""
@@ -228,17 +236,16 @@ function audit(student, public, revision; io=devnull)
         occursin(r"^[0-9a-fA-F]{40}$", revision) || error("student revision must be a full commit SHA")
         resolved = strip(read(`git -C $student rev-parse --verify $(revision * "^{commit}")`, String))
         kinds = Dict{String,String}()
-        sources = Dict{String,String}()
+        cache = Dict{String,NamedTuple}()
         read_kind = (ref, path) -> get!(kinds, path) do
             strip(read(`git -C $student cat-file -t $(resolved * ":" * path)`, String))
         end
-        read_source = (ref, path) -> get!(sources, path) do
-            read(`git -C $student show $(resolved * ":" * path)`, String)
-        end
-        for page in public_pages(public)
-            source = read(joinpath(public, page), String)
-            append!(links, [merge(link, (; page)) for link in source_links(source)])
-            append!(errors, check_links(source, page, read_source; read_kind, io, revision=resolved))
+        read_source = (ref, path) -> read(`git -C $student show $(resolved * ":" * path)`, String)
+        for page in (isnothing(pages) ? public_pages(public) : pages)
+            page_links = source_links(read(joinpath(public, page), String))
+            append!(links, (merge(link, (; page)) for link in page_links))
+            append!(errors, check_page(page_links, page, read_source;
+                                       read_kind, io, revision=resolved, strict_ranges, line_only, cache))
         end
     catch err
         push!(errors, "audit: $(sprint(showerror, err))")

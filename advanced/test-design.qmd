@@ -233,13 +233,13 @@ zero_anomaly(x) = zeros(length(x))  # 誤り：常に全要素0
 ### 主張と比較の根拠
 
 温度の拡散を，格子間隔$\Delta x$，時間刻み$\Delta t$，拡散係数$D$で1ステップ進めます．
-$u_i$は更新前，$u_i^{\rm new}$は更新後の値とし，$r=D\Delta t/\Delta x^2$と置きます．
+$u_i$は更新前，$u_i^{\mathrm{new}}$は更新後の値とし，$r=D\Delta t/\Delta x^2$と置きます．
 内部点（$2\le i\le N-1$）と断熱端の更新式は
 $$
 \begin{aligned}
-u_i^{\rm new}&=u_i+r(u_{i+1}-2u_i+u_{i-1}),\\
-u_1^{\rm new}&=u_1+2r(u_2-u_1),\\
-u_N^{\rm new}&=u_N+2r(u_{N-1}-u_N)
+u_i^{\mathrm{new}}&=u_i+r(u_{i+1}-2u_i+u_{i-1}),\\
+u_1^{\mathrm{new}}&=u_1+2r(u_2-u_1),\\
+u_N^{\mathrm{new}}&=u_N+2r(u_{N-1}-u_N)
 \end{aligned}
 $$
 です．

@@ -13,10 +13,9 @@ end
 
 @testset "fork PR checks stay read-only and package only after render" begin
     workflow = read(joinpath(SITE_ROOT, ".github/workflows/check-pages.yml"), String)
-    yaml = yaml_source_lines(workflow)
-    @test !isnothing(yaml_node(yaml, ("on", "pull_request")))
-    @test isnothing(yaml_node(yaml, ("on", "pull_request_target")))
-    @test yaml_scalar(yaml, yaml_node(yaml, ("permissions", "contents"))) == "read"
+    @test occursin(r"(?m)^on:\s+pull_request:\s+branches:\s+- main$", workflow)
+    @test !occursin("pull_request_target", workflow)
+    @test occursin(r"(?m)^permissions:\s+contents: read\s*(?=^\S|\z)", workflow)
     @test !occursin(r"(?:pages|id-token):\s*write|secrets\.|deploy-pages@|upload-pages-artifact@|instructors-2026", workflow)
     @test occursin("persist-credentials: false", workflow)
     phases = [findfirst(value, workflow) for value in (

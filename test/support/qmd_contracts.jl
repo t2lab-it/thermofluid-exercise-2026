@@ -1,3 +1,14 @@
+using TOML
+isdefined(@__MODULE__, :StudentSourceLinks) ||
+    include(joinpath(@__DIR__, "..", "..", "scripts", "verify_student_source_links.jl"))
+using .StudentSourceLinks: public_pages
+
+const PUBLISHED_QMD = public_pages(normpath(joinpath(@__DIR__, "..", "..")))
+const COURSE_ASSIGNMENTS = TOML.parsefile(
+    joinpath(@__DIR__, "..", "..", "assignments", "contracts.toml"),
+)["assignments"]
+const COURSE_IDS = sort!(collect(keys(COURSE_ASSIGNMENTS)))
+
 function parse_qmd_document(source::AbstractString)
     lines = split(source, '\n'; keepempty=true)
     isempty(lines) && return nothing
