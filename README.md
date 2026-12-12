@@ -17,18 +17,20 @@
 | `guides/workflow.qmd` | 課題を始めてから提出・mergeまでの共通手順 |
 | `assignments/contracts.toml` | 課題ID，公開URL，学生実行パス，合同開始単位の対応 |
 | `assets/` | 表示用の基準結果とサイトの表示資産 |
-| `launch-kits/`，`projects/` | 最終プロジェクトの選択・移行と成果紹介 |
+| `launch-kits/catalog.toml` | 12テーマと導入ガイド・配布資産の対応 |
+| `projects/` | 12テーマと自由提案の説明，成果紹介 |
 | `_quarto.yml` | 公開ページとナビゲーションの構成 |
 
 数値計算の実装・実行は学生リポジトリ，解答・統合検証・基準結果生成は教員リポジトリが担います．
 このリポジトリはQMD・共通include・静的資産から`_site/`を生成し，PRではプレビュー，mainではGitHub Pagesへ渡します．
-公開ページの構造テストと学生ソースリンク監査は，同じ`project.render`の対象を使います．
-新規ページはGitへ追加する前から検証対象になります．
+構造テストと学生ソースリンク監査は，`project.render`をもとにGitへ追加する前の新規ページも対象にします．
+テストでは，この一覧を`quarto inspect`の公開対象と照合し，ナビゲーションと本文の教材リンクが公開ページに届くことを確認します．
 
 ## 必要なローカル環境
 
 - Julia 1.13系
 - Quarto 1.9.31
+- Python 3.9以降（テストとPRプレビューの作成に標準ライブラリを使用）
 - Git
 
 WindowsではWSL2 Ubuntu 24.04 LTSのLinux側，macOSではnative macOS，Linuxではnative Linuxを対象にします．

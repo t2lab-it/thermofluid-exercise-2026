@@ -3,9 +3,6 @@ using Test
 const PUBLIC_STRUCTURE_ROOT = normpath(joinpath(@__DIR__, ".."))
 isdefined(@__MODULE__, :parse_qmd_document) ||
     include(joinpath(@__DIR__, "support", "qmd_contracts.jl"))
-isdefined(@__MODULE__, :StudentSourceLinks) ||
-    include(joinpath(@__DIR__, "..", "scripts", "verify_student_source_links.jl"))
-using .StudentSourceLinks: public_pages
 
 const EXPECTED_PUBLISHED_DATES = [
     "9/11（金）", "9/18（金）", "9/25（金）", "10/2（金）", "10/9（金）",
@@ -54,10 +51,10 @@ end
 end
 
 @testset "rendered public QMD pages preserve machine structure" begin
-    paths = public_pages(PUBLIC_STRUCTURE_ROOT)
-    @test !isempty(paths)
+    published = Set(PUBLISHED_QMD)
+    @test !isempty(published)
 
-    for relative_path in paths
+    for relative_path in PUBLISHED_QMD
         source_path = joinpath(PUBLIC_STRUCTURE_ROOT, relative_path)
         source = read(source_path, String)
         document = parse_qmd_document(source)
@@ -69,7 +66,8 @@ end
         end
 
         for target in qmd_link_targets(source)
-            @test isfile(resolve_qmd_target(source_path, target))
+            destination = startswith(target, "/") ? target[2:end] : resolve_qmd_target(relative_path, target)
+            @test destination in published
         end
     end
 end

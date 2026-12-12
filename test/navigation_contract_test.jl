@@ -5,279 +5,10 @@ const NAVIGATION_SITE_ROOT = normpath(joinpath(@__DIR__, ".."))
 isdefined(@__MODULE__, :qmd_link_targets) ||
     include(joinpath(@__DIR__, "support", "qmd_contracts.jl"))
 
-const REQUIRED_COURSE_ORDER = ("F00", "F01", "F02", "F03", "F04", "N01", "N02", "N03", "N04", "N05", "N06", "N07", "N08", "N09")
-const EXPECTED_PREPARATION_HREFS = Set([
-    "setup/index.qmd", "setup/julia.qmd", "setup/git-github.qmd",
-    "setup/agents.qmd", "guides/ai-usage.qmd", "guides/workflow.qmd",
-])
-const EXPECTED_COURSE_HREFS = [
-    href
-    for id in REQUIRED_COURSE_ORDER
-    for href in ("lessons/$id.qmd", "assignments/$id.qmd")
-]
-const EXPECTED_GUIDE_HREFS = Set([
-    "guides/julia-environment.qmd",
-    "guides/julia-packages.qmd",
-    "guides/testing.qmd", "guides/commands.qmd",
-    "guides/troubleshooting.qmd", "guides/glossary.qmd",
-    "guides/links.qmd",
-    "guides/final-project-handoff.qmd",
-])
-const EXPECTED_ADVANCED_HREFS = Set([
-    "advanced/numerical-schemes.qmd",
-    "advanced/advection-stability.qmd",
-    "advanced/terminal-prompt.qmd",
-    "advanced/github-ssh.qmd", "advanced/github-cli.qmd",
-    "advanced/git-tips.qmd", "advanced/git-stash.qmd", "advanced/git-worktree.qmd",
-    "advanced/pseudocode.qmd", "advanced/test-design.qmd",
-    "advanced/refactoring-design.qmd",
-    "advanced/cairomakie.qmd", "advanced/package-built-solvers.qmd",
-    "advanced/public-solver-methods.qmd",
-])
-const EXPECTED_TOPIC_HREFS = Set([
-    "projects/final-project-topics/quasi-1d-nozzle.qmd",
-    "projects/final-project-topics/stefan-problem.qmd",
-    "projects/final-project-topics/shallow-water-dam-break.qmd",
-    "projects/final-project-topics/natural-convection-cavity.qmd",
-    "projects/final-project-topics/inverse-heat-source.qmd",
-    "projects/final-project-topics/incompressible-navier-stokes.qmd",
-    "projects/final-project-topics/profiling-and-optimization.qmd",
-    "projects/final-project-topics/gpu-porting.qmd",
-    "projects/final-project-topics/iterative-solvers.qmd",
-    "projects/final-project-topics/waterlily-cylinder-flow.qmd",
-    "projects/final-project-topics/trixi-shock-tube.qmd",
-    "projects/final-project-topics/oceananigans-horizontal-convection.qmd",
-    "projects/final-project-topics/open-proposal.qmd",
-])
-
-function yaml_source_lines(source::AbstractString)
-    lines = NamedTuple{(:indent, :text),Tuple{Int,String}}[]
-    for raw_line in split(source, '\n')
-        startswith(strip(raw_line), "#") && continue
-        uncommented = replace(raw_line, r"\s+#.*$" => "")
-        isempty(strip(uncommented)) && continue
-        push!(lines, (
-            indent=length(uncommented) - length(lstrip(uncommented)),
-            text=strip(uncommented),
-        ))
-    end
-    return lines
+function index_targets(relative)
+    return [resolve_qmd_target(relative, target)
+            for target in qmd_link_targets(read(joinpath(NAVIGATION_SITE_ROOT, relative), String))]
 end
-
-function first_matching_index(predicate, indices)
-    for index in indices
-        predicate(index) && return index
-    end
-    return nothing
-end
-
-function yaml_node(lines, path)
-    first_line = 1
-    last_line = length(lines)
-    parent_indent = -1
-    found = nothing
-
-    for key in path
-        direct_indents = [
-            lines[index].indent for index in first_line:last_line
-            if lines[index].indent > parent_indent
-        ]
-        isempty(direct_indents) && return nothing
-        direct_indent = minimum(direct_indents)
-        pattern = Regex("^" * key * raw":(?:\s*(.*))?$")
-        found = first_matching_index(first_line:last_line) do index
-            lines[index].indent == direct_indent && !isnothing(match(pattern, lines[index].text))
-        end
-        isnothing(found) && return nothing
-
-        node_indent = lines[found].indent
-        next_sibling = first_matching_index((found + 1):last_line) do index
-            lines[index].indent <= node_indent
-        end
-        last_line = isnothing(next_sibling) ? last_line : next_sibling - 1
-        first_line = found + 1
-        parent_indent = node_indent
-    end
-
-    return (line=found, first=found + 1, last=last_line, indent=lines[found].indent)
-end
-
-function yaml_scalar(lines, node)
-    node === nothing && return nothing
-    value = strip(split(lines[node.line].text, ':'; limit=2)[2])
-    if length(value) >= 2 && first(value) == last(value) && first(value) in ('"', '\'')
-        return value[2:(end - 1)]
-    end
-    return value
-end
-
-function yaml_sequence_items(lines, node)
-    node === nothing && return []
-    child_lines = [index for index in node.first:node.last if lines[index].indent > node.indent]
-    isempty(child_lines) && return []
-    item_indent = minimum(lines[index].indent for index in child_lines)
-    starts = [
-        index for index in child_lines
-        if lines[index].indent == item_indent && startswith(lines[index].text, "- ")
-    ]
-    return [
-        (
-            line=start,
-            first=start + 1,
-            last=position == length(starts) ? node.last : starts[position + 1] - 1,
-            indent=item_indent,
-        )
-        for (position, start) in enumerate(starts)
-    ]
-end
-
-function yaml_item_field(lines, item, key)
-    first_text = lines[item.line].text[3:end]
-    first_match = match(Regex("^" * key * raw":(?:\s*(.*))?$"), first_text)
-    if !isnothing(first_match)
-        value = isnothing(first_match.captures[1]) ? "" : strip(first_match.captures[1])
-        return (value=strip(value, ['"', '\'']), node=item)
-    end
-
-    child_lines = [index for index in item.first:item.last if lines[index].indent > item.indent]
-    isempty(child_lines) && return nothing
-    field_indent = minimum(lines[index].indent for index in child_lines)
-    pattern = Regex("^" * key * raw":(?:\s*(.*))?$")
-    field_line = first_matching_index(item.first:item.last) do index
-        lines[index].indent == field_indent && !isnothing(match(pattern, lines[index].text))
-    end
-    isnothing(field_line) && return nothing
-
-    captured = match(pattern, lines[field_line].text).captures[1]
-    value = isnothing(captured) ? "" : strip(captured)
-    next_field = first_matching_index((field_line + 1):item.last) do index
-        lines[index].indent <= field_indent
-    end
-    field_last = isnothing(next_field) ? item.last : next_field - 1
-    return (
-        value=strip(value, ['"', '\'']),
-        node=(line=field_line, first=field_line + 1, last=field_last, indent=field_indent),
-    )
-end
-
-function yaml_effective_values(lines, node)
-    inline = yaml_scalar(lines, node)
-    !isnothing(inline) && !isempty(inline) && return [inline]
-    return [strip(lines[item.line].text[3:end], ['"', '\'']) for item in yaml_sequence_items(lines, node)]
-end
-
-function navbar_item_by_rel(lines, marker)
-    navbar_left = yaml_node(lines, ("website", "navbar", "left"))
-    isnothing(navbar_left) && return nothing
-    matches = [
-        item for item in yaml_sequence_items(lines, navbar_left)
-        if let rel = yaml_item_field(lines, item, "rel")
-            !isnothing(rel) && marker in split(rel.value)
-        end
-    ]
-    return length(matches) == 1 ? only(matches) : nothing
-end
-
-function navigation_entries(lines, node)
-    isnothing(node) && return Tuple{String,Union{Nothing,String}}[]
-    return [
-        (
-            something(yaml_item_field(lines, item, "text"), (value="",)).value,
-            let href = yaml_item_field(lines, item, "href")
-                isnothing(href) ? nothing : href.value
-            end,
-        )
-        for item in yaml_sequence_items(lines, node)
-    ]
-end
-
-function navbar_menu_entries(lines, item)
-    isnothing(item) && return Tuple{String,Union{Nothing,String}}[]
-    menu = yaml_item_field(lines, item, "menu")
-    isnothing(menu) && return Tuple{String,Union{Nothing,String}}[]
-    return navigation_entries(lines, menu.node)
-end
-
-function sidebar_sections(lines, sidebar_item)
-    contents = yaml_item_field(lines, sidebar_item, "contents")
-    isnothing(contents) && return []
-    return [
-        item for item in yaml_sequence_items(lines, contents.node)
-        if !isnothing(yaml_item_field(lines, item, "section"))
-    ]
-end
-
-function sidebar_section_entries(lines, section_item)
-    contents = yaml_item_field(lines, section_item, "contents")
-    isnothing(contents) && return Tuple{String,Union{Nothing,String}}[]
-    return navigation_entries(lines, contents.node)
-end
-
-entry_hrefs(entries) = [href for (_, href) in entries if !isnothing(href)]
-
-function regular_course_hrefs(targets, kind)
-    return filter(targets) do target
-        startswith(target, "$kind/") && occursin(r"^[FN][0-9]+\.qmd$", basename(target))
-    end
-end
-
-const NAVIGATION_LOADER = "assets/navigation-loader.html"
-const NAVIGATION_BEHAVIOR_TEST = joinpath(@__DIR__, "navigation_behavior_test.js")
-
-function navigation_loader_path(lines)
-    include_node = yaml_node(lines, ("format", "html", "include-after-body"))
-    isnothing(include_node) && return nothing
-    values = yaml_effective_values(lines, include_node)
-    length(values) == 1 || return nothing
-    only(values) == NAVIGATION_LOADER || return nothing
-    return only(values)
-end
-
-function is_module_navigation_loader(source::AbstractString)
-    script_pattern = r"(?is)<script\b([^>]*)>(.*?)</script\s*>"
-    scripts = collect(eachmatch(script_pattern, source))
-
-    is_navigation_module(script) = begin
-        attributes = script.captures[1]
-        body = script.captures[2]
-        module_type = occursin(r"(?i)\btype\s*=\s*[\"']module[\"']", attributes)
-        navigation_source = occursin(
-            r"(?i)\bsrc\s*=\s*[\"'][^\"']*assets/navigation\.js(?:\?[^\"']*)?[\"']",
-            attributes,
-        )
-        module_type && navigation_source && isempty(strip(body))
-    end
-
-    navigation_modules = filter(is_navigation_module, scripts)
-    length(navigation_modules) == 1 || return false
-
-    for script in scripts
-        attributes = script.captures[1]
-        body = script.captures[2]
-        references_navigation = occursin(r"(?i)navigation\.js", attributes) ||
-                                occursin(r"(?i)navigation\.js", body)
-        references_navigation && !is_navigation_module(script) && return false
-        !isempty(strip(body)) && return false
-    end
-
-    outside_scripts = replace(source, script_pattern => "")
-    outside_comments = replace(outside_scripts, r"(?is)<!--.*?-->" => "")
-    outside_text = replace(outside_comments, r"(?is)<[^>]+>" => "")
-    raw_javascript = occursin(
-        r"(?is)(?:\b(?:import|export|const|let|var|function)\b|=>|addEventListener\s*\(|\b(?:document|window)\s*\.)",
-        outside_text,
-    )
-    return !raw_javascript
-end
-
-function run_navigation_behavior(quarto, module_path)
-    output = PipeBuffer()
-    command = `$quarto run $NAVIGATION_BEHAVIOR_TEST $module_path`
-    process = run(pipeline(ignorestatus(command); stdout=output, stderr=output))
-    return success(process), String(take!(output))
-end
-
-
 
 @testset "student environment guide connects preparation and restoration" begin
     guide = joinpath(NAVIGATION_SITE_ROOT, "guides", "julia-environment.qmd")
@@ -308,24 +39,7 @@ end
 
 @testset "optional Git materials retain their routes and order" begin
     expected = ["advanced/git-tips.qmd", "advanced/git-stash.qmd", "advanced/git-worktree.qmd"]
-    yaml = yaml_source_lines(read(joinpath(NAVIGATION_SITE_ROOT, "_quarto.yml"), String))
-    menu = navbar_item_by_rel(yaml, "split-navigation-advanced")
-    navbar_hrefs = entry_hrefs(navbar_menu_entries(yaml, menu))
-    @test filter(href -> href in expected, navbar_hrefs) == expected
-
-    sidebars = yaml_sequence_items(yaml, yaml_node(yaml, ("website", "sidebar")))
-    advanced = filter(sidebars) do item
-        something(yaml_item_field(yaml, item, "id"), (value="",)).value == "advanced"
-    end
-    if length(advanced) == 1
-        contents = yaml_item_field(yaml, only(advanced), "contents")
-        hrefs = isnothing(contents) ? String[] : entry_hrefs(navigation_entries(yaml, contents.node))
-        @test filter(href -> href in expected, hrefs) == expected
-    end
-
-    index = joinpath(NAVIGATION_SITE_ROOT, "advanced", "index.qmd")
-    index_hrefs = [relpath(resolve_qmd_target(index, target), NAVIGATION_SITE_ROOT)
-                   for target in qmd_link_targets(read(index, String))]
+    index_hrefs = index_targets("advanced/index.qmd")
     @test filter(href -> href in expected, index_hrefs) == expected
     commands = joinpath(NAVIGATION_SITE_ROOT, "guides", "commands.qmd")
     @test joinpath(NAVIGATION_SITE_ROOT, first(expected)) in
@@ -343,184 +57,43 @@ end
     end
 end
 
-@testset "reviewed course navigation contract" begin
-    public_root = NAVIGATION_SITE_ROOT
-    quarto = read(joinpath(public_root, "_quarto.yml"), String)
-    yaml = yaml_source_lines(quarto)
-    language = yaml_node(yaml, ("lang",))
-    @test yaml_scalar(yaml, language) == "ja"
+@testset "Quarto navigation and the offline audit cover the same public pages" begin
+    check = joinpath(@__DIR__, "navigation_config_test.py")
+    @test success(`python3 $check --pages $PUBLISHED_QMD`)
+end
 
-    site_title = yaml_node(yaml, ("website", "title"))
-    @test !isempty(strip(something(yaml_scalar(yaml, site_title), "")))
-
-    navbar_left = yaml_node(yaml, ("website", "navbar", "left"))
-    @test !isnothing(navbar_left)
-    if !isnothing(navbar_left)
-        navbar_items = yaml_sequence_items(yaml, navbar_left)
-        @test all(navbar_items) do item
-            label = yaml_item_field(yaml, item, "text")
-            !isnothing(label) && !isempty(strip(label.value))
+@testset "course map and indexes follow the assignment contracts" begin
+    home = read(joinpath(NAVIGATION_SITE_ROOT, "index.qmd"), String)
+    course_map = match(r"(?ms)^::: \{\.course-map\}\s*\n(.*?)^:::\s*$", home)
+    map_hrefs = qmd_link_targets(course_map[1])
+    for kind in ("lessons", "assignments")
+        expected = ["$kind/$id.qmd" for id in COURSE_IDS]
+        @test filter(startswith("$kind/"), map_hrefs) == (kind == "lessons" ? expected :
+            vcat(expected, fill("assignments/final-project.qmd", 4)))
+        index = index_targets("$kind/index.qmd")
+        if kind == "assignments"
+            push!(expected, "assignments/final-project.qmd")
         end
-        for (marker, expected_hrefs) in (
-            ("split-navigation-guides", EXPECTED_GUIDE_HREFS),
-            ("split-navigation-advanced", EXPECTED_ADVANCED_HREFS),
-        )
-            item = navbar_item_by_rel(yaml, marker)
-            @test !isnothing(item)
-            if !isnothing(item)
-                @test isnothing(yaml_item_field(yaml, item, "href"))
-                entries = navbar_menu_entries(yaml, item)
-                @test all(entry -> !isempty(strip(first(entry))), entries)
-                @test Set(entry_hrefs(entries)) == expected_hrefs
-            end
-        end
+        @test filter(startswith("$kind/"), index) == expected
     end
+end
 
-    page_navigation = yaml_node(yaml, ("website", "page-navigation"))
-    @test yaml_scalar(yaml, page_navigation) == "true"
+@testset "project choices match the launch catalog and free proposal" begin
+    catalog = TOML.parsefile(joinpath(NAVIGATION_SITE_ROOT, "launch-kits", "catalog.toml"))
+    topics = [theme["public_page"] for theme in values(catalog["themes"])]
+    @test length(topics) == length(unique(topics)) == 12
+    push!(topics, "projects/final-project-topics/open-proposal.qmd")
+    hub = index_targets("assignments/final-project.qmd")
+    @test Set(filter(startswith("projects/final-project-topics/"), hub)) == Set(topics)
+    directory = joinpath(NAVIGATION_SITE_ROOT, "projects", "final-project-topics")
+    @test sort(topics) == filter(startswith("projects/final-project-topics/"), PUBLISHED_QMD)
+    @test occursin(r"(?m)^sidebar:\s*final-project-topics\s*$", read(joinpath(directory, "_metadata.yml"), String))
+end
 
-    sidebar = yaml_node(yaml, ("website", "sidebar"))
-    @test !isnothing(sidebar)
-    if !isnothing(sidebar)
-        sidebar_items = yaml_sequence_items(yaml, sidebar)
-        final_project_matches = [
-            item for item in sidebar_items
-            if something(yaml_item_field(yaml, item, "id"), (value="",)).value ==
-               "final-project-topics"
-        ]
-        @test length(final_project_matches) == 1
-        if length(final_project_matches) == 1
-            final_project = only(final_project_matches)
-            title = yaml_item_field(yaml, final_project, "title")
-            @test !isnothing(title) && !isempty(strip(title.value))
-
-
-
-            contents = yaml_item_field(yaml, final_project, "contents")
-            top_level = yaml_sequence_items(yaml, contents.node)
-            hub = first(top_level)
-            @test !isempty(strip(yaml_item_field(yaml, hub, "text").value))
-            @test yaml_item_field(yaml, hub, "href").value == "assignments/final-project.qmd"
-
-            listed_topics = reduce(vcat, [
-                sidebar_section_entries(yaml, section)
-                for section in sidebar_sections(yaml, final_project)
-            ]; init=Tuple{String,Union{Nothing,String}}[])
-            @test all(entry -> !isempty(strip(first(entry))), listed_topics)
-            @test length(listed_topics) == 13
-            @test Set(entry_hrefs(listed_topics)) == EXPECTED_TOPIC_HREFS
-
-            hub_source = read(joinpath(public_root, "assignments", "final-project.qmd"), String)
-            hub_hrefs = Set(
-                relpath(
-                    resolve_qmd_target(
-                        joinpath(public_root, "assignments", "final-project.qmd"),
-                        target,
-                    ),
-                    public_root,
-                )
-                for target in qmd_link_targets(hub_source)
-                if startswith(target, "../projects/final-project-topics/")
-            )
-            @test hub_hrefs == EXPECTED_TOPIC_HREFS
-        end
-
-        topic_metadata_path = joinpath(
-            public_root, "projects", "final-project-topics", "_metadata.yml",
-        )
-        topic_metadata = yaml_source_lines(read(topic_metadata_path, String))
-        topic_sidebar = yaml_node(topic_metadata, ("sidebar",))
-        @test yaml_scalar(topic_metadata, topic_sidebar) == "final-project-topics"
-
-        hub_source = read(joinpath(public_root, "assignments", "final-project.qmd"), String)
-        hub_parts = split(hub_source, "---"; limit=3)
-        @test occursin(r"(?m)^sidebar:\s*course\s*$", hub_parts[2])
-
-        advanced_matches = [
-            item for item in sidebar_items
-            if something(yaml_item_field(yaml, item, "id"), (value="",)).value == "advanced"
-        ]
-        @test length(advanced_matches) == 1
-        if length(advanced_matches) == 1
-            advanced = only(advanced_matches)
-            contents = yaml_item_field(yaml, advanced, "contents")
-            entries = navigation_entries(yaml, contents.node)
-            @test all(entry -> !isempty(strip(first(entry))), entries)
-            @test Set(entry_hrefs(entries)) == union(
-                EXPECTED_ADVANCED_HREFS,
-                Set(["advanced/index.qmd"]),
-            )
-        end
-
-        course_matches = [
-            item for item in sidebar_items
-            if something(yaml_item_field(yaml, item, "id"), (value="",)).value == "course"
-        ]
-        @test length(course_matches) == 1
-        if length(course_matches) == 1
-            course = only(course_matches)
-            collapse_level = yaml_item_field(yaml, course, "collapse-level")
-            @test !isnothing(collapse_level) && collapse_level.value == "2"
-            contents = yaml_item_field(yaml, course, "contents")
-            top_level = yaml_sequence_items(yaml, contents.node)
-            home = first(top_level)
-            @test yaml_item_field(yaml, home, "href").value == "index.qmd"
-            @test !isempty(strip(yaml_item_field(yaml, home, "text").value))
-
-            sections = sidebar_sections(yaml, course)
-            section_entries = [sidebar_section_entries(yaml, section) for section in sections]
-            preparation_matches = filter(
-                entries -> Set(entry_hrefs(entries)) == EXPECTED_PREPARATION_HREFS,
-                section_entries,
-            )
-            @test length(preparation_matches) == 1
-            course_sections = filter(entries -> entries ∉ preparation_matches, section_entries)
-            @test length(course_sections) == 1
-            if length(course_sections) == 1
-                entries = only(course_sections)
-                @test all(entry -> !isempty(strip(first(entry))), entries)
-                hrefs = entry_hrefs(entries)
-                @test hrefs == vcat(
-                    EXPECTED_COURSE_HREFS,
-                    fill("assignments/final-project.qmd", 4),
-                )
-
-                home_source = read(joinpath(public_root, "index.qmd"), String)
-                course_map = match(r"(?ms)^::: \{\.course-map\}\s*\n(.*?)^:::\s*$", home_source)
-                map_hrefs = isnothing(course_map) ? String[] : qmd_link_targets(course_map.captures[1])
-                for kind in ("lessons", "assignments")
-                    @testset "$kind index and course map follow the sidebar" begin
-                        expected = regular_course_hrefs(hrefs, kind)
-                        @test regular_course_hrefs(map_hrefs, kind) == expected
-                        source_path = joinpath(public_root, kind, "index.qmd")
-                        index_hrefs = [
-                            relpath(resolve_qmd_target(source_path, target), public_root)
-                            for target in qmd_link_targets(read(source_path, String))
-                        ]
-                        expected_index = kind == "assignments" ?
-                            vcat(expected, ["assignments/final-project.qmd"]) : expected
-                        regular_hrefs = regular_course_hrefs(index_hrefs, kind)
-                        listed_pages = filter(index_hrefs) do target
-                            target in regular_hrefs || target == "assignments/final-project.qmd"
-                        end
-                        @test listed_pages == expected_index
-                    end
-                end
-            end
-        end
-    end
-
-
-    loader_path = navigation_loader_path(yaml)
-    @test loader_path == NAVIGATION_LOADER
-    @test is_module_navigation_loader(read(joinpath(public_root, NAVIGATION_LOADER), String))
-
-    navigation_path = joinpath(public_root, "assets", "navigation.js")
-    passed, details = run_navigation_behavior("quarto", navigation_path)
-    @test passed
-    if !passed
-        @info "navigation behavior contract failed" details
-    end
+@testset "navigation loads and responds to pointer and keyboard input" begin
+    script = joinpath(@__DIR__, "navigation_behavior_test.js")
+    navigation = joinpath(NAVIGATION_SITE_ROOT, "assets", "navigation.js")
+    @test success(`quarto run $script $navigation`)
 end
 
 @testset "optional worktree comparison is reachable from the shared workflow" begin
@@ -544,7 +117,8 @@ end
 
 @testset "assignment instructions link to the shared workflow" begin
     workflow = normpath(joinpath(NAVIGATION_SITE_ROOT, "guides", "workflow.qmd"))
-    for id in ("F01", "F02", "F03", "F04", "N01", "N02", "N03", "N04", "N05", "N06", "N07", "N08", "N09")
+    for id in COURSE_IDS
+        id == "F00" && continue
         path = joinpath(NAVIGATION_SITE_ROOT, "assignments", "$id.qmd")
         targets = qmd_link_targets(read(path, String))
         @test any(target -> normpath(resolve_qmd_target(path, target)) == workflow, targets)
@@ -560,14 +134,8 @@ end
 end
 
 @testset "F03 and F04 retain the combined submission navigation contract" begin
-    contracts = TOML.parsefile(
-        joinpath(NAVIGATION_SITE_ROOT, "assignments", "contracts.toml"),
-    )["assignments"]
-    @test contracts["F03"]["run_path"] == "exercises/F03-F04_vector_calculus/F03.jl"
-    @test contracts["F04"]["run_path"] == "exercises/F03-F04_vector_calculus/run.jl"
-
-    quarto_source = read(joinpath(NAVIGATION_SITE_ROOT, "_quarto.yml"), String)
-    @test occursin("ベクトル解析の証明と数値微分", quarto_source)
+    @test COURSE_ASSIGNMENTS["F03"]["run_path"] == "exercises/F03-F04_vector_calculus/F03.jl"
+    @test COURSE_ASSIGNMENTS["F04"]["run_path"] == "exercises/F03-F04_vector_calculus/run.jl"
 
     for (directory, id, paired_id) in (
         ("lessons", "F03", "F04"),
@@ -599,9 +167,8 @@ end
 
 
 @testset "N05 and N06 keep distinct content routes" begin
-    contracts=TOML.parsefile(joinpath(NAVIGATION_SITE_ROOT,"assignments","contracts.toml"))["assignments"]
     for (id,entry,other) in (("N05","N05.jl","N06"),("N06","simulate.jl","N05"))
-        @test contracts[id]["run_path"] == "exercises/N05-N06_common_package_2d_advection/$entry"
+        @test COURSE_ASSIGNMENTS[id]["run_path"] == "exercises/N05-N06_common_package_2d_advection/$entry"
         for directory in ("lessons","assignments")
             source=read(joinpath(NAVIGATION_SITE_ROOT,directory,"$id.qmd"),String)
             @test "$other.qmd" in qmd_link_targets(source)
@@ -610,9 +177,8 @@ end
 end
 
 @testset "N08 and N09 keep independent classroom and final entry points" begin
-    contracts=TOML.parsefile(joinpath(NAVIGATION_SITE_ROOT,"assignments","contracts.toml"))["assignments"]
-    @test endswith(contracts["N08"]["run_path"],"simulate.jl")
-    @test endswith(contracts["N09"]["run_path"],"run.jl")
+    @test endswith(COURSE_ASSIGNMENTS["N08"]["run_path"],"simulate.jl")
+    @test endswith(COURSE_ASSIGNMENTS["N09"]["run_path"],"run.jl")
     for id in ("N08","N09")
         page=read(joinpath(NAVIGATION_SITE_ROOT,"assignments",id*".qmd"),String)
         @test all(occursin(word,page) for word in ("N08-check","自作2群","公式12出力","LETUS","src/N08N09Elliptic.jl"))
@@ -620,29 +186,11 @@ end
 end
 
 @testset "design materials are reachable between worktree and plotting" begin
-    yaml = yaml_source_lines(read(joinpath(NAVIGATION_SITE_ROOT, "_quarto.yml"), String))
-    menu = navbar_item_by_rel(yaml, "split-navigation-advanced")
-    navbar = entry_hrefs(navbar_menu_entries(yaml, menu))
-    sidebars = yaml_sequence_items(yaml, yaml_node(yaml, ("website", "sidebar")))
-    advanced = only(filter(sidebars) do item
-        something(yaml_item_field(yaml, item, "id"), (value="",)).value == "advanced"
-    end)
-    contents = yaml_item_field(yaml, advanced, "contents")
-    sidebar = entry_hrefs(navigation_entries(yaml, contents.node))
-    index_path = joinpath(NAVIGATION_SITE_ROOT, "advanced", "index.qmd")
-    index = [relpath(resolve_qmd_target(index_path, target), NAVIGATION_SITE_ROOT)
-             for target in qmd_link_targets(read(index_path, String))]
-    @test Set(index) == EXPECTED_ADVANCED_HREFS
-    neighbors = ["advanced/git-worktree.qmd", "advanced/pseudocode.qmd",
-                 "advanced/test-design.qmd", "advanced/refactoring-design.qmd",
-                 "advanced/cairomakie.qmd"]
-    for route in (navbar, sidebar, index)
-        @test all(path -> count(==(path), route) == 1, EXPECTED_ADVANCED_HREFS)
-        positions = [findfirst(==(path), route) for path in neighbors]
-        if all(!isnothing, positions)
-            @test positions == collect(positions[1]:positions[1]+length(neighbors)-1)
-        end
-    end
+    index = index_targets("advanced/index.qmd")
+    @test sort([index; "advanced/index.qmd"]) == filter(startswith("advanced/"), PUBLISHED_QMD)
+    start = findfirst(==("advanced/git-worktree.qmd"), index)
+    @test index[start+1:start+4] == ["advanced/pseudocode.qmd", "advanced/test-design.qmd",
+                                     "advanced/refactoring-design.qmd", "advanced/cairomakie.qmd"]
     page = joinpath(NAVIGATION_SITE_ROOT, "advanced", "pseudocode.qmd")
     source = read(page, String)
     @test occursin(r"(?m)^sidebar: advanced$", split(source, "---"; limit=3)[2])
@@ -701,12 +249,7 @@ end
     # Explicitly inspect this file even before it is tracked by Git.
     page = joinpath(NAVIGATION_SITE_ROOT, "advanced", "refactoring-design.qmd")
     source = read(page, String)
-    document = parse_qmd_document(source)
     @test occursin(r"(?m)^sidebar: advanced$", split(source, "---"; limit=3)[2])
-    yaml = yaml_source_lines(read(joinpath(NAVIGATION_SITE_ROOT, "_quarto.yml"), String))
-    menu = navbar_item_by_rel(yaml, "split-navigation-advanced")
-    entries = navbar_menu_entries(yaml, menu)
-    @test (document.title, "advanced/refactoring-design.qmd") in entries
     # The article uses explicit anchors, so broken fragments are detectable
     # without coupling this check to Japanese headings or explanation text.
     for m in eachmatch(r"\]\(([^)\s]*)#([^)\s]+)\)", source)
@@ -717,15 +260,7 @@ end
     end
 end
 
-@testset "showcase is a direct navigation destination" begin
-    yaml = yaml_source_lines(read(joinpath(NAVIGATION_SITE_ROOT, "_quarto.yml"), String))
-    left = yaml_node(yaml, ("website", "navbar", "left"))
-    items = yaml_sequence_items(yaml, left)
-    matching = filter(items) do item
-        href = yaml_item_field(yaml, item, "href")
-        !isnothing(href) && href.value == "projects/showcase/index.qmd"
-    end
-    @test isnothing(yaml_item_field(yaml, only(matching), "menu"))
+@testset "showcase links to the submission guide" begin
     for (page, target) in (
         ("assignments/final-project.qmd", "projects/showcase/index.qmd"),
         ("assignments/final-project.qmd", "assignments/project-showcase.qmd"),
